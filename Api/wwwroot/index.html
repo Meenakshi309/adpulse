@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AdPulse</title>
+<style>
+body{font:16px/1.5 "Segoe UI",sans-serif;max-width:640px;margin:2rem auto;padding:0 1rem;color:#14233b}
+input,select,button{font:inherit;padding:.4rem;margin:0 .3rem .4rem 0}
+li{list-style:none;border-top:1px solid #ccd;padding:.8rem 0}
+progress{width:100%;accent-color:#0f766e}
+</style>
+<div id="app">
+  <h1>AdPulse campaigns</h1>
+  <label>Client <select v-model="tenant" @change="load"><option value="1">Client A</option><option value="2">Client B</option></select></label>
+  <p><input v-model="name" placeholder="Campaign name"><input v-model.number="budget" type="number" placeholder="Budget (₹)"><button @click="add">Add campaign</button></p>
+  <p role="alert">{{ error }}</p>
+  <p v-if="!items.length">No campaigns yet. Add one above.</p>
+  <ul>
+    <li v-for="c in items" :key="c.Id">
+      <b>{{ c.Name }}</b>: ₹{{ c.Spent }} of ₹{{ c.Budget }}
+      <progress :value="c.Spent" :max="c.Budget"></progress>
+      <button @click="spend(c.Id)">Spend ₹100</button><button @click="remove(c.Id)">Delete</button>
+    </li>
+  </ul>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script>
+Vue.createApp({
+  data: () => ({ tenant: '1', items: [], name: '', budget: null, error: '' }),
+  mounted() { this.load() },
+  methods: {
+    async call(url, method = 'GET', body) {
+      const res = await fetch(url, { method, body: body && JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json', 'X-Tenant-Id': this.tenant } });
+      const data = await res.json().catch(() => null);
+      this.error = res.ok ? '' : data?.error ?? 'Request failed';
+      return res.ok ? data : null;
+    },
+    async load() {
+      const rows = await this.call('/api/campaigns') ?? [];
+      // Dapper returns the SQL column names (Id, Name, ...)
+      this.items = rows;
+    },
+    async add() {
+      const ok = await this.call('/api/campaigns', 'POST', { name: this.name, budget: this.budget || 0 });
+      if (ok) { this.name = ''; this.budget = null; await this.load(); }
+    },
+    async spend(id) {
+      await this.call(`/api/campaigns/${id}/spend`, 'POST', { amount: 100 });
+      const message = this.error; await this.load(); this.error = message;
+    },
+    async remove(id) { await this.call(`/api/campaigns/${id}`, 'DELETE'); await this.load(); }
+  }
+}).mount('#app');
+</script>
